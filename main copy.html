@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Click–Drag–Drop (Gravity)</title>
+  <style>
+    :root { --box-size: 140px; --g: 1800; } /* px/s^2 */
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #f6f7fb;
+      overflow: hidden;            /* keep the box in view */
+      user-select: none;           /* prevent text selection while dragging */
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      text-align: center;
+      padding: 14px 0;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    #box {
+      position: absolute;
+      width: var(--box-size);
+      height: var(--box-size);
+      background: #1e90ff;         /* blue */
+      border-radius: 10px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.12);
+      cursor: pointer;
+      touch-action: none;          /* better pointer behavior on touch */
+    }
+    /* helpful hint shown only when not dragging */
+    #hint {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      opacity: 0.6;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <header>hi</header>
+  <div id="stage" aria-label="Play area">
+    <div id="box" role="button" aria-label="Draggable blue square"></div>
+  </div>
+  <div id="hint">Click the square to pick it up. Click again to drop.</div>
+
+  <script>
+    (function () {
+      const stage = document.getElementById('stage');
+      const box = document.getElementById('box');
+
+      // Physics & state
+      const size = parseFloat(getComputedStyle(box).width); // square
+      let dragging = false;
+      let vx = 0;            // horizontal velocity (unused but handy if you expand)
+      let vy = 0;            // vertical velocity
+      let lastTime = null;   // for delta time
+      let x = 0;             // box's left in px
+      let y = 0;             // box's top in px
+
+      function stageBounds() {
+        const rect = stage.getBoundingClientRect();
+        return {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+          right: rect.left + rect.width,
+          bottom: rect.top + rect.height
+        };
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function setBoxPosition(nx, ny) {
+        x = nx; y = ny;
+        box.style.left = x + 'px';
+        box.style.top  = y + 'px';
+      }
+
+      // Center the box to start
+      function centerBox() {
+        const b = stageBounds();
+        const startX = (b.width - size) / 2;
+        const startY = (b.height - size) / 2;
+        setBoxPosition(startX, startY);
+        vy = 0;
+      }
+
+      centerBox();
+
+      // Convert mouse/touch to stage-local coordinates
+      function pointerToStage(evt) {
+        const b = stageBounds();
+        // Support mouse, touch, or pointer events
+        const clientX = (evt.touches?.[0]?.clientX) ?? evt.clientX;
+        const clientY = (evt.touches?.[0]?.clientY) ?? evt.clientY;
+        return {
+          x: clamp(clientX - b.left - size / 2, 0, b.width - size),
+          y: clamp(clientY - b.top  - size / 2, 0, b.height - size)
+        };
+      }
+
+      // Toggle dragging on click/tap of the box
+      function toggleDrag() {
+        dragging = !dragging;
+        if (dragging) {
+          vy = 0;           // reset vertical speed while carried
+        } else {
+          // drop: gravity resumes from current y
+          // vy stays whatever it was (0), gravity will accelerate it
+        }
+      }
+
+      // While dragging, follow the pointer
+      function onPointerMove(evt) {
+        if (!dragging) return;
+        const p = pointerToStage(evt);
+        setBoxPosition(p.x, p.y);
+      }
+
+      // Gravity animation loop
+      function animate(ts) {
+        if (lastTime == null) lastTime = ts;
+        const dt = Math.min((ts - lastTime) / 1000, 0.033); // cap dt ~33ms
+        lastTime = ts;
+
+        const g = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--g')) || 1800;
+        const b = stageBounds();
+        const floorY = b.height - size; // top position when resting on the floor
+
+        if (!dragging) {
+          vy += g * dt;            // accelerate downward
+          let ny = y + vy * dt;
+          if (ny >= floorY) {
+            ny = floorY;
+            vy = 0;                // stop at floor (no bounce)
+          }
+          setBoxPosition(x, ny);
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      // Events
+      box.addEventListener('click', toggleDrag, { passive: true });
+      window.addEventListener('mousemove', onPointerMove, { passive: true });
+      window.addEventListener('touchmove', onPointerMove, { passive: false });
+
+      // Keep inside on resize
+      window.addEventListener('resize', () => {
+        const b = stageBounds();
+        setBoxPosition(
+          clamp(x, 0, b.width - size),
+          clamp(y, 0, b.height - size)
+        );
+      });
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
